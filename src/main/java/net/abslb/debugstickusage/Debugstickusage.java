@@ -4,6 +4,8 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DebugStickItem;
@@ -27,8 +29,6 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import org.slf4j.Logger;
-
-import dev.dubhe.anvilcraft.block.AbstractMultiplePartBlock;
 
 import java.lang.reflect.Method;
 import java.util.HashMap;
@@ -73,16 +73,18 @@ public class Debugstickusage {
 
     @SubscribeEvent
     public void onAttackBlock(PlayerInteractEvent.LeftClickBlock event){
-        if(event.getItemStack().getItem() instanceof DebugStickItem){
+        if(event.getItemStack().getItem() instanceof DebugStickItem dsi){
+            Player player = event.getEntity();
             UUID playerUUID = event.getEntity().getUUID();
             if(!playerTriggerMap.getOrDefault(playerUUID, false)
-                && !event.getLevel().isClientSide
-                && !event.isCanceled()){
-                Class<? extends Item> RDebugStickItem = event.getItemStack().getItem().getClass();
+                && !event.getLevel().isClientSide()
+                && player instanceof ServerPlayer serverPlayer
+                && !event.isCanceled()) {
+                Class<? extends Item> RDebugStickItem = dsi.getClass();
                 try{
                     Method RhandleInteraction = RDebugStickItem.getDeclaredMethod(
                         "handleInteraction",
-                        Player.class,
+                        ServerPlayer.class,
                         BlockState.class,
                         LevelAccessor.class,
                         BlockPos.class,
@@ -91,13 +93,13 @@ public class Debugstickusage {
                         );
                     RhandleInteraction.setAccessible(true);
                     RhandleInteraction.invoke(
-                        event.getItemStack().getItem(), //object
-                        event.getEntity(), //player
+                        dsi, //object
+                        serverPlayer, //player
                         event.getLevel().getBlockState(event.getPos()), //blockState
                         (LevelAccessor)event.getLevel(), //level
                         event.getPos(), //pos
                         false,
-                        event.getEntity().getItemInHand(InteractionHand.MAIN_HAND)
+                        serverPlayer.getItemInHand(InteractionHand.MAIN_HAND)
                     );
                 }
                 catch (Exception e){
@@ -132,7 +134,7 @@ public class Debugstickusage {
             BlockState state = event.getLevel().getBlockState(event.getPos());
             DebugStickState debugstickstate =
                 (DebugStickState) event.getItemStack().get(DataComponents.DEBUG_STICK_STATE);
-            Holder<Block> holder = state.getBlockHolder();
+            Holder<Block> holder = state.typeHolder();
             if (debugstickstate != null) {
                 Property<?> property = debugstickstate.properties().get(holder);
                 if(!Config.allowTurtuleEggs){
@@ -142,9 +144,12 @@ public class Debugstickusage {
                         return;
                     }
                 }
-                if (state.getBlock() instanceof AbstractMultiplePartBlock){
-                    if(property == null || property.getName().toLowerCase().matches("half")
-                        || property.getName().toLowerCase().matches("cube")){
+                if (Config.blacklistedBlocks.contains(state.getBlock())) {
+                    event.setCanceled(true);
+                    return;
+                }
+                for (TagKey<Block> tag : Config.blacklistedBlockTags) {
+                    if (state.is(tag)) {
                         event.setCanceled(true);
                         return;
                     }
