@@ -54,7 +54,7 @@ public class Config {
 
     private static boolean validateBlockTag(final Object obj) {
         return obj instanceof String;
-        // 标签不存在也只是返回空list，不用验证存在性
+        // Tags that don't exist just return an empty list, no need to validate existence
     }
 
     @SubscribeEvent
